@@ -1,3 +1,9 @@
+## [0.27.21](https://github.com/qq15725/modern-canvas/compare/v0.27.20...v0.27.21) (2026-09-14)
+
+
+### Bug Fixes
+
+* 修复半透明图形导出的黑边与接缝 ([5eb9840](https://github.com/qq15725/modern-canvas/commit/5eb984074c1f1aecbbb65f5146e9fe427d26805c))
 ## [0.27.20](https://github.com/qq15725/modern-canvas/compare/v0.27.19...v0.27.20) (2026-09-08)
 
 
