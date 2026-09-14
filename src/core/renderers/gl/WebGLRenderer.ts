@@ -303,6 +303,7 @@ export class WebGLRenderer extends Renderer {
     super.destroy()
   }
 
+  /** 返回左上原点、非预乘 alpha 的 RGBA，可直接交给 ImageData 或图片编码器。 */
   toPixels(
     x = 0,
     y = 0,
@@ -325,6 +326,18 @@ export class WebGLRenderer extends Renderer {
     )
     for (let i = 0; i < length; i += row) {
       pixels.set(flipedPixels.subarray(i, i + row), end - i)
+    }
+    // 混合后的 framebuffer 是预乘色，readPixels 不会像 canvas.toBlob 那样自动还原。
+    // PNG / ImageData 接收非预乘色；直接输出会让半透明渐变、阴影和抗锯齿边缘再次变暗。
+    // 此约定由渲染混合决定，与控制浏览器页面合成的 premultipliedAlpha context 属性无关。
+    for (let i = 0; i < length; i += 4) {
+      const alpha = pixels[i + 3]!
+      if (alpha === 255)
+        continue
+      const scale = alpha ? 255 / alpha : 0
+      pixels[i] = pixels[i]! * scale
+      pixels[i + 1] = pixels[i + 1]! * scale
+      pixels[i + 2] = pixels[i + 2]! * scale
     }
     return pixels
   }
