@@ -48,9 +48,16 @@ export class VideoTexture extends Texture2D<HTMLVideoElement> {
   get paused(): boolean { return this.source.paused }
   get muted(): boolean { return this.source.muted }
   set muted(val: boolean) {
+    if (this._autoplayMuted && !globalThis.navigator?.userActivation?.hasBeenActive)
+      val = true
+    else
+      this._autoplayMuted = false
     if (this.source.muted !== val)
       this.source.muted = val
   }
+
+  get volume(): number { return this.source.volume }
+  set volume(val: number) { this.source.volume = val }
 
   get loop(): boolean { return this.source.loop }
   set loop(val: boolean) {
@@ -67,14 +74,22 @@ export class VideoTexture extends Texture2D<HTMLVideoElement> {
   /** 原生播放（用于跟随时间轴的连续播放，触发 requestVideoFrameCallback 高效上传）。 */
   play(): void {
     const ret = this.source.play()
-    if (ret && typeof ret.catch === 'function')
-      ret.catch(() => {})
+    if (ret && typeof ret.catch === 'function') {
+      ret.catch((error: DOMException) => {
+        if (error.name === 'NotAllowedError' && !this.source.muted) {
+          this._autoplayMuted = true
+          this.source.muted = true
+          this.source.play().catch(() => {})
+        }
+      })
+    }
   }
 
   pause(): void {
     this.source.pause()
   }
 
+  protected _autoplayMuted = false
   protected _spf = 0
   protected _autoPlay = false
   protected _sourceLoad?: Promise<this>
@@ -128,7 +143,8 @@ export class VideoTexture extends Texture2D<HTMLVideoElement> {
         }
         const sourceElement = document.createElement('source')
         sourceElement.src = src
-        if (mime)
+        // MOV 等扩展名推导出的 MIME 不一定被浏览器识别，允许其探测实际容器和编码。
+        if (mime && videoElement.canPlayType(mime))
           sourceElement.type = mime
         videoElement.appendChild(sourceElement)
       }

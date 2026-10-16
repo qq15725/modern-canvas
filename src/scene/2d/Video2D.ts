@@ -9,6 +9,8 @@ import { TextureRect2D } from './TextureRect2D'
 export interface Video2DProperties extends TextureRect2DProperties {
   src: string
   loop: boolean
+  muted: boolean
+  volume: number
 }
 
 @customNode('Video2D')
@@ -27,6 +29,9 @@ export class Video2D extends TextureRect2D<VideoTexture> {
    * loop natively and keeps the fallbacks as a safety net rather than the mechanism.
    */
   @property({ fallback: true }) declare loop: boolean
+
+  @property({ fallback: false }) declare muted: boolean
+  @property({ fallback: 1 }) declare volume: number
 
   get videoDuration(): number { return (this.texture?.duration ?? 0) * 1000 }
 
@@ -58,8 +63,11 @@ export class Video2D extends TextureRect2D<VideoTexture> {
     const { signal } = ac
 
     const texture = await assets.video.load(src)
-    if (signal.aborted)
+    if (signal.aborted) {
+      texture.destroy()
       return
+    }
+    this.texture?.destroy()
     this.texture = texture
     this._updateVideoCurrentTime()
     this.requestDraw()
@@ -67,6 +75,8 @@ export class Video2D extends TextureRect2D<VideoTexture> {
 
   protected override _destroy(): void {
     this._loadAbort?.abort()
+    this.texture?.destroy()
+    this.texture = undefined
     super._destroy()
   }
 
@@ -75,20 +85,19 @@ export class Video2D extends TextureRect2D<VideoTexture> {
     if (!texture)
       return
     const durationMs = this.videoDuration
-    if (!durationMs)
+    if (!Number.isFinite(durationMs) || durationMs <= 0)
       return
 
-    // 可见性门控：不可见（隐藏 / 透明 / 超出时间范围）或离屏（视口裁剪）时，
-    // 暂停解码器并跳过 decode/seek/upload——离屏视频不再空耗 CPU/GPU。
-    // 重新可见时下方逻辑会恢复播放或 seek 到当前帧。
-    if (!this.isVisibleInTree() || this._renderCulled) {
+    // 隐藏、暂停时停止媒体；有原声的视频移出视口仍继续播放，避免平移画布打断声音。
+    // 静音的离屏视频继续沿用裁剪优化。
+    if (!this.isVisibleInTree() || this.paused || (this._renderCulled && (this.muted || this.volume <= 0))) {
       if (!texture.paused) {
         texture.pause()
       }
       return
     }
 
-    const targetSec = Math.max(0, this.currentTime % durationMs) / 1000
+    const targetSec = Math.max(0, this.loop ? this.currentTime % durationMs : Math.min(this.currentTime, durationMs)) / 1000
 
     // 连续正向播放 → 原生播放 + 漂移校正；暂停 / scrub / 反向 → 逐帧精确 seek。
     // 播放态与带符号倍速由宿主显式写入时间轴（见 Timeline.playing / playbackRate）。
@@ -96,8 +105,9 @@ export class Video2D extends TextureRect2D<VideoTexture> {
     const rate = timeline?.playbackRate ?? 1
     const playingForward = Boolean(timeline?.playing) && rate > 0
 
-    if (playingForward) {
-      texture.muted = true // 自动播放策略要求静音
+    if (playingForward && (this.loop || this.currentTime < durationMs)) {
+      texture.muted = this.muted
+      texture.volume = clamp(Number.isFinite(this.volume) ? this.volume : 1, 0, 1)
       texture.loop = this.loop
       texture.playbackRate = clamp(rate, 0.0625, 16)
       if (texture.paused && texture.isReady) {

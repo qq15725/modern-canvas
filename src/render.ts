@@ -7,6 +7,7 @@ export interface RenderOptions extends Partial<EngineProperties> {
   data: EngineData
   width: number
   height: number
+  signal?: AbortSignal
   debug?: boolean
   fonts?: Fonts
   keyframes?: number[]
@@ -62,6 +63,7 @@ async function start(sleep = 100): Promise<void> {
 
 async function task(options: RenderOptions): Promise<RenderResult> {
   const {
+    signal,
     debug = false,
     fonts,
     width: _width,
@@ -73,6 +75,8 @@ async function task(options: RenderOptions): Promise<RenderResult> {
     onKeyframe,
     ...properties
   } = options
+
+  signal?.throwIfAborted()
 
   // 尺寸兜底到至少 1：宽/高为 0（如选区/画布 aabb 退化）会让 toImageData 的
   // new ImageData(pixels, 0, 0) 抛 IndexSizeError，进而在导出队列里表现为永久挂起。
@@ -107,32 +111,41 @@ async function task(options: RenderOptions): Promise<RenderResult> {
   engine.root.removeChildren(true)
   engine.root.append(data)
 
-  // render
-  await onBefore?.(engine)
-  await engine.waitUntilProcessed()
+  try {
+    // render
+    await onBefore?.(engine)
+    await engine.waitUntilProcessed()
+    signal?.throwIfAborted()
 
-  if (keyframes.length) {
-    const len = keyframes.length
-    const last = keyframes[len - 1]
-    for (let i = 0; i < len; i++) {
-      const currentTime = keyframes[i]
-      const next = keyframes[i + 1] || currentTime
-      const duration = next - currentTime
-      engine.timeline.currentTime = currentTime
-      await engine.waitUntilProcessed()
-      await onKeyframe?.(engine.toPixels(), {
-        currentTime,
-        duration,
-        progress: last !== 0 ? currentTime / last : 1,
-      })
+    if (keyframes.length) {
+      const len = keyframes.length
+      const last = keyframes[len - 1]
+      for (let i = 0; i < len; i++) {
+        signal?.throwIfAborted()
+        const currentTime = keyframes[i]
+        const next = keyframes[i + 1] || currentTime
+        const duration = next - currentTime
+        engine.timeline.currentTime = currentTime
+        await engine.waitUntilProcessed()
+        signal?.throwIfAborted()
+        await onKeyframe?.(engine.toPixels(), {
+          currentTime,
+          duration,
+          progress: last !== 0 ? currentTime / last : 1,
+        })
+      }
+    }
+
+    const pixels = engine.toPixels()
+
+    return {
+      pixels,
+      toCanvas2D: () => engine!.toCanvas2D(new ImageData(pixels, width, height)),
     }
   }
-
-  const pixels = engine.toPixels()
-
-  return {
-    pixels,
-    toCanvas2D: () => engine!.toCanvas2D(new ImageData(pixels, width, height)),
+  finally {
+    if (signal?.aborted)
+      engine.root.removeChildren(true)
   }
 }
 
