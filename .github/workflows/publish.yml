@@ -20,14 +20,12 @@ jobs:
           fetch-depth: 0
       - name: 🎉 Install pnpm
         uses: pnpm/action-setup@v4
-      - name: 🎉 Set node version to lts
+      - name: 🎉 Set node version to 24
         uses: actions/setup-node@v4
         with:
-          node-version: lts/*
+          node-version: 24
           registry-url: https://registry.npmjs.org/
           cache: pnpm
-      - name: ⬆️ Upgrade npm (OIDC trusted publishing requires npm >= 11.5.1)
-        run: npm install -g npm@latest
       - name: 🚧 Install deps
         run: pnpm install
       - name: 📦 Build

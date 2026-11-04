@@ -37,6 +37,16 @@ export class Video2D extends TextureRect2D<VideoTexture> {
 
   protected _wait = Promise.resolve()
   protected _loadAbort?: AbortController
+  protected _standalonePlaying = false
+
+  /** 本地时钟预览的播放态，不写入文档；关闭后仍保持独立时钟以冻结当前帧。 */
+  setStandalonePlaying(playing: boolean): this {
+    this.setStandalone(true)
+    this._standalonePlaying = playing
+    this._updateVideoCurrentTime()
+    this.requestDraw()
+    return this
+  }
 
   constructor(properties?: Partial<Video2DProperties>, children: Node[] = []) {
     super()
@@ -90,7 +100,7 @@ export class Video2D extends TextureRect2D<VideoTexture> {
 
     // 隐藏、暂停时停止媒体；有原声的视频移出视口仍继续播放，避免平移画布打断声音。
     // 静音的离屏视频继续沿用裁剪优化。
-    if (!this.isVisibleInTree() || this.paused || (this._renderCulled && (this.muted || this.volume <= 0))) {
+    if (!this.isVisibleInTree() || (!this.standalone && this.paused) || (this._renderCulled && (this.muted || this.volume <= 0))) {
       if (!texture.paused) {
         texture.pause()
       }
@@ -102,8 +112,8 @@ export class Video2D extends TextureRect2D<VideoTexture> {
     // 连续正向播放 → 原生播放 + 漂移校正；暂停 / scrub / 反向 → 逐帧精确 seek。
     // 播放态与带符号倍速由宿主显式写入时间轴（见 Timeline.playing / playbackRate）。
     const timeline = this._timeline
-    const rate = timeline?.playbackRate ?? 1
-    const playingForward = Boolean(timeline?.playing) && rate > 0
+    const rate = this.standalone ? 1 : (timeline?.playbackRate ?? 1)
+    const playingForward = (this.standalone ? this._standalonePlaying : Boolean(timeline?.playing)) && rate > 0
 
     if (playingForward && (this.loop || this.currentTime < durationMs)) {
       texture.muted = this.muted

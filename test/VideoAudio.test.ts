@@ -43,4 +43,24 @@ describe('视频原声预览', () => {
     expect(texture.play).not.toHaveBeenCalled()
     expect(texture.currentTime).toBe(2)
   })
+
+  it('独立视频播放和暂停不跟随全局播放态，也不影响其他视频', () => {
+    const a = fixture({ loop: false })
+    const b = fixture({ loop: false })
+    ;(a.video as any)._timeline.playing = false
+    a.video.setLocalTime(500).setStandalonePlaying(true)
+    expect(a.texture.play).toHaveBeenCalledOnce()
+    expect(a.texture.currentTime).toBe(0.5)
+    expect(b.texture.play).not.toHaveBeenCalled()
+    a.texture.paused = false
+    a.video.setStandalonePlaying(false)
+    expect(a.texture.pause).toHaveBeenCalledOnce()
+    ;(a.video as any)._timeline.playing = true
+    a.update()
+    expect(a.texture.play).toHaveBeenCalledOnce()
+    b.update()
+    expect(b.texture.play).toHaveBeenCalledOnce()
+    // 独立播放只是预览状态，克隆/导出仍默认跟随时间轴。
+    expect(new Video2D(a.video.toJSON()).standalone).toBe(false)
+  })
 })
