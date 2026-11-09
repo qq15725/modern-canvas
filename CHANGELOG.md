@@ -1,3 +1,9 @@
+## [0.27.24](https://github.com/qq15725/modern-canvas/compare/v0.27.23...v0.27.24) (2026-11-09)
+
+
+### Bug Fixes
+
+* **text:** 列表标记路径随主题解析 [@token](https://github.com/token) 颜色 ([b789961](https://github.com/qq15725/modern-canvas/commit/b78996157ff0010a2605b1f63a3a64e7c3c73374))
 ## 0.27.22 (2026-10-16)
 
 - 支持视频原声的时间轴混音、音量与静音，完善播放器清理及有声导出兼容提示。
