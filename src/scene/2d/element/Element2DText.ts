@@ -231,6 +231,10 @@ export class Element2DText extends CoreObject implements NormalizedText {
         resolveFillLike(fragment.computedOutline)
       }
     }
+    // 列表标记（圆点 / 有序编号）在 modern-text update 阶段按段落文字色生成 path，彼时 color
+    // 仍是 `@token`；须在栅格前随主题解析，否则暗色/亮色下标记被画成无效色（回退黑）。
+    const listStyle = this.base.plugins.get('listStyle') as { pathSet?: { paths: { style: any }[] } } | undefined
+    listStyle?.pathSet?.paths.forEach(path => resolveOn(path.style, ['fill', 'stroke']))
   }
 
   // 整段栅格化到 CanvasTexture（atlas 不适用时的回退路径：effects/outline/渐变/图片填充/超大字形）。
